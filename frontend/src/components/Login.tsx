@@ -41,8 +41,10 @@ export function LoginScreen({
             <div className="flex flex-col items-center gap-3 text-center">
               <MacAdMark size={52} animate />
               <div>
-                <h1 className="text-xl font-semibold tracking-[-0.02em]">
-                  <TextEffect delay={0.12}>MacAdyton</TextEffect>
+                <h1 className="text-[22px] font-semibold tracking-[-0.02em]">
+                  <TextEffect className="brand-gradient-text" delay={0.12}>
+                    MacAdyton
+                  </TextEffect>
                 </h1>
                 <p className="mt-1 text-[13px] text-muted-foreground">
                   Scans, cleans and sorts files — entirely on this Mac.

@@ -1,12 +1,13 @@
 /**
  * MacAdyton brand.
  *
- * The product is "MacAdyton"; the symbol / short form is "MacAd", set in a
- * gradient tile with a shield cut into it. An adyton is the sealed inner room
- * of a temple — the mark keeps that idea: a guarded inner space.
+ * The mark is a delta: no container, no border, transparent behind it, filled
+ * with the house lime -> sky ramp. An adyton is the sealed inner chamber of a
+ * temple, and the delta is its roof line.
  */
-import { cn } from "../lib/utils";
+import { useId } from "react";
 import { motion } from "motion/react";
+import { cn } from "../lib/utils";
 
 export function MacAdMark({
   size = 36,
@@ -17,52 +18,58 @@ export function MacAdMark({
   className?: string;
   animate?: boolean;
 }) {
-  const Tag = animate ? motion.div : "div";
+  const gid = useId();
+  const Svg = animate ? motion.svg : "svg";
   const anim = animate
     ? {
-        initial: { scale: 0.86, opacity: 0, rotate: -8 },
-        animate: { scale: 1, opacity: 1, rotate: 0 },
+        initial: { scale: 0.8, opacity: 0, y: 4 },
+        animate: { scale: 1, opacity: 1, y: 0 },
         transition: { type: "spring" as const, stiffness: 240, damping: 18 },
       }
     : {};
 
   return (
-    <Tag
+    <Svg
       {...anim}
-      className={cn(
-        "relative grid shrink-0 place-items-center overflow-hidden brand-gradient",
-        "shadow-[0_1px_0_0_hsl(0_0%_100%/0.3)_inset,0_6px_18px_-8px_hsl(var(--brand-via)/0.9)]",
-        className
-      )}
-      style={{ width: size, height: size, borderRadius: size * 0.28 }}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
       aria-hidden
+      className={cn("shrink-0 overflow-visible", className)}
     >
-      {/* shield silhouette, faint, behind the letters */}
-      <svg viewBox="0 0 24 24" className="absolute inset-0 size-full opacity-30" fill="none">
-        <path
-          d="M12 3.2l7 3v5.3c0 4.4-2.9 7.7-7 9.4-4.1-1.7-7-5-7-9.4V6.2l7-3z"
-          stroke="white"
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <span
-        className="relative font-extrabold leading-none text-white"
-        style={{
-          fontSize: size * 0.27,
-          letterSpacing: "-0.035em",
-          // the lime end of the ramp is light, so lift the letters off it
-          textShadow: "0 1px 2px hsl(160 80% 12% / 0.55)",
-        }}
-      >
-        MacAd
-      </span>
-    </Tag>
+      <defs>
+        {/* Horizontal: the delta is widest across, so a diagonal ramp would
+            leave the sky end on a few pixels of the apex. */}
+        <linearGradient id={gid} x1="0.04" y1="0.65" x2="0.96" y2="0.35">
+          <stop offset="0" stopColor="hsl(var(--mark-from))" />
+          <stop offset="0.52" stopColor="hsl(var(--mark-via))" />
+          <stop offset="1" stopColor="hsl(var(--mark-to))" />
+        </linearGradient>
+      </defs>
+      {/* Stroking with the same paint as the fill rounds the three corners
+          without changing the silhouette. */}
+      <path
+        d="M12 4.3 20.6 19.7H3.4Z"
+        fill={`url(#${gid})`}
+        stroke={`url(#${gid})`}
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function BrandWordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn("brand-gradient-text font-semibold tracking-[-0.015em]", className)}>
+      MacAdyton
+    </span>
   );
 }
 
 export function BrandLockup({
-  size = 36,
+  size = 30,
   sub = "Private · runs on this Mac",
   className,
   animate = false,
@@ -76,9 +83,7 @@ export function BrandLockup({
     <div className={cn("flex items-center gap-2.5", className)}>
       <MacAdMark size={size} animate={animate} />
       <div className="min-w-0 leading-tight">
-        <div className="truncate text-[15px] font-semibold tracking-[-0.015em]">
-          MacAdyton
-        </div>
+        <BrandWordmark className="block truncate text-[15px]" />
         {sub && <div className="truncate text-[11px] text-muted-foreground">{sub}</div>}
       </div>
     </div>
