@@ -731,7 +731,7 @@ export default function App() {
               {chat.map((m, i) =>
                 m.role === "user" ? (
                   <BlurFade key={i} y={8} duration={0.3} className="flex justify-end">
-                    <div className="max-w-[80%] rounded-2xl rounded-br-md brand-gradient px-3.5 py-2 text-[13.5px] leading-relaxed text-white shadow-[0_6px_20px_-10px_hsl(var(--brand-via)/0.9)]">
+                    <div className="max-w-[80%] rounded-2xl rounded-br-md brand-gradient-deep px-3.5 py-2 text-[13.5px] leading-relaxed text-white shadow-[0_6px_20px_-10px_hsl(var(--brand-via)/0.9)]">
                       {m.text}
                     </div>
                   </BlurFade>

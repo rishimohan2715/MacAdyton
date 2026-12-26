@@ -48,7 +48,12 @@ export function MacAdMark({
       </svg>
       <span
         className="relative font-extrabold leading-none text-white"
-        style={{ fontSize: size * 0.27, letterSpacing: "-0.035em" }}
+        style={{
+          fontSize: size * 0.27,
+          letterSpacing: "-0.035em",
+          // the lime end of the ramp is light, so lift the letters off it
+          textShadow: "0 1px 2px hsl(160 80% 12% / 0.55)",
+        }}
       >
         MacAd
       </span>

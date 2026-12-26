@@ -261,7 +261,7 @@ export const ShimmerButton = React.forwardRef<
     className={cn(
       "group relative inline-flex h-9 items-center justify-center gap-2 overflow-hidden rounded-md px-4",
       "text-sm font-semibold text-white transition-all duration-150 active:scale-[0.97]",
-      "brand-gradient shadow-[0_1px_0_0_hsl(0_0%_100%/0.22)_inset,0_8px_24px_-10px_hsl(var(--brand-via)/0.85)]",
+      "brand-gradient-deep shadow-[0_1px_0_0_hsl(0_0%_100%/0.22)_inset,0_8px_24px_-10px_hsl(var(--brand-via)/0.85)]",
       "disabled:pointer-events-none disabled:opacity-45",
       "[&_svg]:size-4 [&_svg]:shrink-0",
       className

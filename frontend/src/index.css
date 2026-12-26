@@ -15,7 +15,7 @@
   --card-foreground: 240 10% 6%;
   --popover: 0 0% 100%;
   --popover-foreground: 240 10% 6%;
-  --primary: 258 85% 58%;
+  --primary: 199 90% 38%;
   --primary-foreground: 0 0% 100%;
   --secondary: 240 5% 96%;
   --secondary-foreground: 240 10% 10%;
@@ -25,18 +25,24 @@
   --accent-foreground: 240 10% 10%;
   --border: 240 6% 89%;
   --input: 240 6% 86%;
-  --ring: 258 85% 58%;
+  --ring: 199 90% 38%;
 
   --ok: 152 62% 38%;
   --warn: 35 92% 45%;
   --danger: 0 72% 50%;
   --info: 199 89% 45%;
 
-  --brand-from: 258 90% 66%;
-  --brand-via: 234 89% 62%;
-  --brand-to: 189 94% 48%;
+  /* lime green → sky blue, bridged through teal so the ramp stays even */
+  --brand-from: 84 78% 50%;
+  --brand-via: 168 72% 44%;
+  --brand-to: 199 92% 56%;
 
-  --surface-glow: 258 90% 66%;
+  /* same ramp, darkened so white text on it stays legible */
+  --brand-deep-from: 84 72% 29%;
+  --brand-deep-via: 168 72% 27%;
+  --brand-deep-to: 199 90% 34%;
+
+  --surface-glow: 84 78% 50%;
 }
 
 .dark {
@@ -46,7 +52,7 @@
   --card-foreground: 0 0% 98%;
   --popover: 240 9% 7.5%;
   --popover-foreground: 0 0% 98%;
-  --primary: 258 90% 68%;
+  --primary: 199 92% 60%;
   --primary-foreground: 240 10% 6%;
   --secondary: 240 6% 12%;
   --secondary-foreground: 0 0% 96%;
@@ -56,7 +62,7 @@
   --accent-foreground: 0 0% 96%;
   --border: 240 6% 15%;
   --input: 240 6% 18%;
-  --ring: 258 90% 68%;
+  --ring: 199 92% 60%;
 
   --ok: 152 65% 48%;
   --warn: 38 95% 58%;
@@ -186,6 +192,16 @@
       hsl(var(--brand-from)),
       hsl(var(--brand-via)) 45%,
       hsl(var(--brand-to))
+    );
+  }
+  /* For surfaces that carry white text. The vibrant ramp above is too light
+     at the lime end to hold 4.5:1 against white. */
+  .brand-gradient-deep {
+    background-image: linear-gradient(
+      110deg,
+      hsl(var(--brand-deep-from)),
+      hsl(var(--brand-deep-via)) 45%,
+      hsl(var(--brand-deep-to))
     );
   }
   .glass {
