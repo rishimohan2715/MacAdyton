@@ -1,88 +1,103 @@
 # MacAdyton
 
-A local, zero-cost macOS file security scanner. Runs entirely on your machine — no cloud, no subscriptions.
+A local macOS file security scanner and file organizer. It runs entirely on your machine: no cloud, no accounts with third parties, no telemetry. A local language model explains what the scanner found, and a second model pass checks the first one's claims against the raw evidence.
 
 ## What it does
 
-Drop a file path and MacAdyton runs a three-pass analysis:
+**Scan a file.** Give it a path and it runs three passes:
 
-1. **Deterministic checks** — `shasum`, `codesign`, `spctl`, `file`, `clamscan`, plus a built-in hash blocklist and static triage (entropy, signature trust tiers, suspicious patterns)
-2. **AI investigator** — a local `qwen2.5-coder:7b` model (via Ollama) examines the evidence in a tool-loop, producing structured findings
-3. **AI verifier** — a fresh-context pass audits the investigator's claims against the raw evidence to catch hallucinations
+1. **Deterministic checks.** Runs Apple's own `codesign` and `spctl`, plus `shasum`, `file`, and ClamAV's `clamscan`. It also checks a hash blocklist, entropy, and signature trust tier. Apple-signed binaries with no suspicious signals skip the model entirely.
+2. **Investigator.** `qwen2.5-coder:7b` (via Ollama) reads the tool output, may run up to three follow-up read-only checks, and returns a structured verdict with specific indicators.
+3. **Verifier.** A fresh model context audits the investigator's indicators against the raw output. Any indicator that does not appear in the evidence is discarded.
 
-Apple-signed binaries with no suspicious signals skip the LLM passes entirely.
+**Organize files.** Chat in plain language ("find my large PDFs from last month"), or ask for a tidy plan. Plans are confirm-first: you review every move, click Apply, and can undo it. Files only ever go to the Trash, never deleted. iCloud placeholders are detected and left alone.
 
-## Stack
+## Requirements
 
-| Layer | Tech |
-|-------|------|
-| Backend | FastAPI, SQLite, Pydantic v2, Ollama |
-| Frontend | React 18, TypeScript, Tailwind CSS v4, Motion |
-| LLM | `qwen2.5-coder:7b` (Q4_K_M, runs locally) |
-| Tools | `shasum`, `codesign`, `spctl`, `file`, `clamscan`, `strings`, `plutil`, `yara` |
+- macOS 12 or later (the scanner relies on `codesign`, `spctl`, and `file`)
+- Python 3.9 or later
+- Node.js 18 or later
+- [Ollama](https://ollama.com) with the model pulled: `ollama pull qwen2.5-coder:7b`
+- ClamAV, optional but recommended: `brew install clamav`
 
-## Prerequisites
+## Run it from source
 
-- macOS (uses `codesign`, `spctl`, and other macOS-specific tools)
-- Python 3.9+
-- Node.js 18+
-- [Ollama](https://ollama.ai) with `qwen2.5-coder:7b` pulled
-- ClamAV (`brew install clamav`) — optional but recommended
-
-## Setup
+Backend:
 
 ```bash
-# Pull the model
-ollama pull qwen2.5-coder:7b
-
-# Backend
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install fastapi uvicorn pydantic ollama aiofiles
-
-# Start the backend
+pip install -r requirements.txt
 uvicorn main:app --host 127.0.0.1 --port 8001
+```
 
-# Frontend (in another terminal)
+Frontend, in a second terminal:
+
+```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and log in. On first run, the backend prints a generated admin password to stdout.
+Open http://localhost:5173. On first run the backend creates an `admin` account and prints a generated password once to its output. Set `SCANNER_ADMIN_PASSWORD` beforehand if you want your own.
 
-## Architecture
+## Build the app
+
+```bash
+bash scripts/build_app.sh
+```
+
+This builds the frontend, copies it into `backend/static/`, generates `icon.icns` if missing, assembles `dist/MacAdyton.app`, and packages `dist/MacAdyton-0.1.0.dmg`.
+
+The app's launcher creates a virtualenv in `~/Library/Application Support/MacAdyton/`, starts the server on `127.0.0.1:8001`, and opens your browser. Its log, including the first-run admin password, is at `~/Library/Application Support/MacAdyton/server.log`.
+
+## Layout
 
 ```
 backend/
-  main.py        — app, middleware, startup
-  config.py      — paths, model settings, folder vocabulary
-  commands.py    — subprocess allowlist and argument checks
-  llm.py         — bounded Ollama client
-  streaming.py   — SSE helpers
-  db.py          — SQLite schema and queries
-  auth.py        — JWT auth, password hashing
-  scan.py        — the three-pass scan pipeline
-  tidy.py        — file organization and cleanup
-  chat.py        — natural-language file assistant
-  eval/          — test suites (grounding, tidy safety)
-
+  main.py       app, middleware, startup, routers
+  config.py     paths, model settings, limits, folder vocabulary
+  commands.py   allowlisted subprocess runner and argument checks
+  llm.py        bounded Ollama client and output normalizers
+  streaming.py  server-sent events
+  db.py         SQLite schema and queries
+  auth.py       password hashing, JWTs, login
+  scan.py       the three-pass scan pipeline
+  tidy.py       caches, old files, organizing, moves, undo
+  chat.py       natural-language file assistant
+  eval/         test scripts (grounding and tidy safety)
 frontend/
-  src/
-    App.tsx            — orchestration
-    components/        — UI components (Brand, Login, Sidebar, etc.)
-    lib/               — utilities, types, hooks
+  src/          React + TypeScript UI
+scripts/
+  build_app.sh  builds the .app and .dmg
+  gen_icon.py   generates the app icon
+```
+
+## Tests
+
+No test runner is needed. Each file is a script:
+
+```bash
+cd backend
+.venv/bin/python eval/test_grounding.py
+.venv/bin/python eval/test_tidy.py
 ```
 
 ## Security model
 
-- The backend binds to `127.0.0.1` only — never exposed to the network
-- Subprocess execution is restricted to a strict allowlist of read-only tools
-- All command outputs are wrapped in randomized XML tags to prevent prompt injection
-- The verifier pass audits the investigator's claims against raw evidence
-- File organization uses confirm-first plans with undo support; moves go to Trash, never delete
+- The backend binds to `127.0.0.1` only.
+- Subprocess calls use `shell=False` and an allowlist of read-only tools. Arguments are checked against per-tool flag allowlists.
+- Tool output given to the model is wrapped in randomized tags, so a file's contents cannot pose as instructions.
+- Model claims are checked against the evidence before they reach you. Quoted text and indicators must appear in the raw output.
+- File moves are confirm-first, recorded, and reversible. Nothing is deleted.
+
+## Limitations
+
+- Static analysis only. Files are never executed, so runtime behavior is not observed.
+- Detection relies on ClamAV signatures and a 7B model. It is not a replacement for a commercial endpoint product.
+- No real-time protection. Scans run only when you request them.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
