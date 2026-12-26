@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import ollama
 import shutil
+from pathlib import Path
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from auth import (
     ensure_admin_user,
     get_current_user,
@@ -24,11 +28,19 @@ from scan import router as scan_router
 from tidy import router as tidy_router
 from chat import router as chat_router
 
+_BACKEND_DIR = Path(__file__).resolve().parent
+_STATIC_DIR = _BACKEND_DIR / "static"
+
 app = FastAPI(title="Local File Security Scanner")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8001",
+        "http://127.0.0.1:8001",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -60,6 +72,17 @@ def status(user: str = Depends(get_current_user)):
         "ollama": {"ok": ollama_ok, "model": MODEL, "model_ready": model_ready},
         "clamav": shutil.which("clamscan") is not None,
     }
+
+if _STATIC_DIR.is_dir():
+    app.mount("/assets", StaticFiles(directory=_STATIC_DIR / "assets"), name="assets")
+
+    @app.get("/{full_path:path}")
+    def _spa_fallback(full_path: str):
+        file = _STATIC_DIR / full_path
+        if file.is_file():
+            return FileResponse(file)
+        return FileResponse(_STATIC_DIR / "index.html")
+
 
 if __name__ == "__main__":
     import uvicorn

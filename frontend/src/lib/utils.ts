@@ -5,7 +5,7 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const API_BASE = "http://127.0.0.1:8001";
+export const API_BASE = import.meta.env.DEV ? "http://127.0.0.1:8001" : "";
 export const TOKEN_KEY = "scanner_token";
 export const THEME_KEY = "scanner_theme";
 
