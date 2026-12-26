@@ -18,7 +18,7 @@ os.environ["SCANNER_DB_PATH"] = str(work / "eval.db")
 os.environ["SCANNER_ADMIN_PASSWORD"] = "eval-only"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import main  # noqa: E402
+import db, scan  # noqa: E402
 
 # (name, expected, content)  expected: "benign" or "flagged" (suspicious or malicious)
 FIXTURES = [
@@ -39,7 +39,7 @@ FIXTURES = [
 def run_scan(path: str) -> dict:
     t = time.time()
     out = {"verdict": None, "note": "", "llm_skipped": False, "triage_signals": [], "overview": ""}
-    for chunk in main.make_scan_events(path):
+    for chunk in scan.make_scan_events(path):
         event = chunk.split("event: ", 1)[1].split("\n", 1)[0]
         payload = json.loads(chunk.split("data: ", 1)[1])
         if event == "pass1":
@@ -60,7 +60,7 @@ def run_scan(path: str) -> dict:
 
 
 def main_eval() -> None:
-    main.init_db()
+    db.init_db()
     cases = [("/bin/ls", "/bin/ls", "benign")]
     for name, expected, content in FIXTURES:
         p = work / name

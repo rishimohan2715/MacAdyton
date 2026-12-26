@@ -12,7 +12,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("SCANNER_DB_PATH", os.path.join(tempfile.mkdtemp(), "t.db"))
 
-import main  # noqa: E402
+import config, llm, scan  # noqa: E402
 
 PASSED = 0
 FAILED: list[str] = []
@@ -28,24 +28,24 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 # ---------------------------------------------------------------- _asserts
 
-AV = main._AV_CLAIM
-SIGNED = main._SIGNED_CLAIM
+AV = scan._AV_CLAIM
+SIGNED = scan._SIGNED_CLAIM
 
 check("positive antivirus claim is caught",
-      main._asserts("The antivirus scanned it and found nothing.", AV))
+      scan._asserts("The antivirus scanned it and found nothing.", AV))
 check("negated antivirus claim is allowed",
-      not main._asserts("No antivirus is installed, so none ran.", AV))
+      not scan._asserts("No antivirus is installed, so none ran.", AV))
 check("'did not' negation is allowed",
-      not main._asserts("An antivirus did not check this file.", AV))
+      not scan._asserts("An antivirus did not check this file.", AV))
 check("negation does not leak across sentences",
-      main._asserts("It is not signed. The antivirus flagged it.", AV),
+      scan._asserts("It is not signed. The antivirus flagged it.", AV),
       "a negation in the previous sentence must not excuse the next one")
 check("positive signing claim is caught",
-      main._asserts("It is signed by Apple.", SIGNED))
+      scan._asserts("It is signed by Apple.", SIGNED))
 check("'not code-signed' is allowed",
-      not main._asserts("It is not code-signed.", SIGNED))
+      not scan._asserts("It is not code-signed.", SIGNED))
 check("'unsigned' does not trip the signing pattern",
-      not main._asserts("The binary is unsigned.", SIGNED))
+      not scan._asserts("The binary is unsigned.", SIGNED))
 
 
 # ------------------------------------------------- _overview_violations
@@ -64,28 +64,28 @@ BARE_FACTS = {
 }
 
 check("a truthful summary passes",
-      main._overview_violations(
+      scan._overview_violations(
           "This is a signed Apple binary. The antivirus ran and found no match. "
           "Nothing of concern was found.", BENIGN_FACTS) == [])
 
-v = main._overview_violations("An antivirus scanned the file and found nothing.", BARE_FACTS)
+v = scan._overview_violations("An antivirus scanned the file and found nothing.", BARE_FACTS)
 check("invented antivirus is rejected", any("ClamAV did not run" in x for x in v), str(v))
 
-v = main._overview_violations("The file is signed by Acme Corp.", BARE_FACTS)
+v = scan._overview_violations("The file is signed by Acme Corp.", BARE_FACTS)
 check("invented signature is rejected", any("calls the file signed" in x for x in v), str(v))
 
-v = main._overview_violations("Nothing of concern was found here.", BARE_FACTS)
+v = scan._overview_violations("Nothing of concern was found here.", BARE_FACTS)
 check("calling a suspicious file clean is rejected",
       any("verdict is SUSPICIOUS" in x for x in v), str(v))
 
-v = main._overview_violations("It runs 'rm -rf /home/you' at startup.", BARE_FACTS)
+v = scan._overview_violations("It runs 'rm -rf /home/you' at startup.", BARE_FACTS)
 check("a quote absent from the evidence is rejected",
       any("not in the evidence" in x for x in v), str(v))
 
-v = main._overview_violations("The signal 'curl_pipe_shell' was raised.", BARE_FACTS)
+v = scan._overview_violations("The signal 'curl_pipe_shell' was raised.", BARE_FACTS)
 check("a quote present in the evidence is accepted", v == [], str(v))
 
-check("empty output is rejected", main._overview_violations("", BARE_FACTS) != [])
+check("empty output is rejected", scan._overview_violations("", BARE_FACTS) != [])
 
 # Contractions must not read as quote delimiters. A real draft was rejected
 # twice because "isn't verified ... the scanner didn't" parsed as one quote.
@@ -94,17 +94,17 @@ CONTRACTED = (
     "anything that looks harmful."
 )
 check("contractions are not treated as quotes",
-      main._extract_prose_quotes(CONTRACTED) == [],
-      str(main._extract_prose_quotes(CONTRACTED)))
+      scan._extract_prose_quotes(CONTRACTED) == [],
+      str(scan._extract_prose_quotes(CONTRACTED)))
 check("a draft full of contractions is accepted",
-      main._overview_violations(CONTRACTED, BARE_FACTS) == [],
-      str(main._overview_violations(CONTRACTED, BARE_FACTS)))
+      scan._overview_violations(CONTRACTED, BARE_FACTS) == [],
+      str(scan._overview_violations(CONTRACTED, BARE_FACTS)))
 check("double quotes are still extracted",
-      main._extract_prose_quotes('It runs "rm -rf /" at boot.') == ["rm -rf /"])
+      scan._extract_prose_quotes('It runs "rm -rf /" at boot.') == ["rm -rf /"])
 check("standalone single quotes are still extracted",
-      main._extract_prose_quotes("The signal 'curl_pipe_shell' fired.") == ["curl_pipe_shell"])
+      scan._extract_prose_quotes("The signal 'curl_pipe_shell' fired.") == ["curl_pipe_shell"])
 check("an invented double-quoted string is still rejected",
-      main._overview_violations('It runs "rm -rf /home/you" at startup.', BARE_FACTS) != [])
+      scan._overview_violations('It runs "rm -rf /home/you" at startup.', BARE_FACTS) != [])
 
 
 # -------------------------------------------------------------- _ground_iocs
@@ -115,7 +115,7 @@ EVIDENCE = (
     "AKIAIOSFODNN7EXAMPLE\n"
 )
 
-kept, dropped = main._ground_iocs(
+kept, dropped = scan._ground_iocs(
     [
         "Downloads from http://203.0.113.9/payload.sh and pipes it to a shell",
         "Contains the key AKIAIOSFODNN7EXAMPLE",
@@ -133,7 +133,7 @@ check("an IP absent from the evidence is dropped",
       "Reaches out to 198.51.100.4" in dropped, str(dropped))
 check("grounding splits every IOC", len(kept) + len(dropped) == 5)
 
-kept, dropped = main._ground_iocs([], EVIDENCE)
+kept, dropped = scan._ground_iocs([], EVIDENCE)
 check("no IOCs is not an error", kept == [] and dropped == [])
 
 
@@ -154,30 +154,30 @@ def tri(trust="unsigned", signals=None, authorities=None):
 
 NO_AV = "No antivirus is installed, so only the scanner's own known-bad hash list was checked, and it did not match."
 
-text = main.deterministic_overview("/bin/ls", "BENIGN", "", tri("apple"), NO_AV)
+text = scan.deterministic_overview("/bin/ls", "BENIGN", "", tri("apple"), NO_AV)
 check("fallback names the file", text.startswith("ls is"), text)
 check("fallback reports the Apple signature", "verified Apple platform signature" in text, text)
 check("fallback does not claim an antivirus ran",
-      not main._asserts(text, AV), text)
+      not scan._asserts(text, AV), text)
 check("fallback says nothing of concern for a benign file",
       "Nothing of concern was found." in text, text)
 check("fallback reports size", "150.4 KB" in text, text)
 
-text = main.deterministic_overview("/tmp/x.sh", "MALICIOUS", "known-bad hash", tri("unsigned"), NO_AV)
+text = scan.deterministic_overview("/tmp/x.sh", "MALICIOUS", "known-bad hash", tri("unsigned"), NO_AV)
 check("fallback reports an unsigned file", "It is not code-signed." in text, text)
 check("fallback carries the verdict note", "known-bad hash" in text, text)
 check("fallback never calls a malicious file clean",
-      not main._asserts(text, main._CLEAN_CLAIM), text)
+      not scan._asserts(text, scan._CLEAN_CLAIM), text)
 
 sig = [{"id": "curl_pipe_shell", "severity": "high", "description": "d", "evidence": ["e"]}]
-text = main.deterministic_overview("/tmp/x.sh", "SUSPICIOUS", "", tri("invalid_signature", sig), NO_AV)
+text = scan.deterministic_overview("/tmp/x.sh", "SUSPICIOUS", "", tri("invalid_signature", sig), NO_AV)
 check("fallback reports an invalid signature", "does not verify" in text, text)
 check("fallback names the first signal", "curl pipe shell" in text, text)
 check("fallback counts signals", "raised 1 signal," in text, text)
 
 # every fallback must survive its own violation check
 for verdict, trust in [("BENIGN", "apple"), ("SUSPICIOUS", "unsigned"), ("MALICIOUS", "adhoc")]:
-    t = main.deterministic_overview("/tmp/f", verdict, "", tri(trust), NO_AV)
+    t = scan.deterministic_overview("/tmp/f", verdict, "", tri(trust), NO_AV)
     facts = {
         "verdict": verdict,
         "clam_ran": False,
@@ -185,20 +185,20 @@ for verdict, trust in [("BENIGN", "apple"), ("SUSPICIOUS", "unsigned"), ("MALICI
         "evidence_text": t,
     }
     check(f"fallback for {verdict}/{trust} passes its own check",
-          main._overview_violations(t, facts) == [],
-          str(main._overview_violations(t, facts)))
+          scan._overview_violations(t, facts) == [],
+          str(scan._overview_violations(t, facts)))
 
 
 # ------------------------------------------------------------ error mapping
 
 check("timeout maps to a waiting message",
-      "did not answer within" in main._llm_error_text(TimeoutError("timed out")))
+      "did not answer within" in llm._llm_error_text(TimeoutError("timed out")))
 check("connection refused names ollama serve",
-      "ollama serve" in main._llm_error_text(ConnectionRefusedError("connection refused")))
+      "ollama serve" in llm._llm_error_text(ConnectionRefusedError("connection refused")))
 check("missing model names the pull command",
-      f"ollama pull {main.MODEL}" in main._llm_error_text(RuntimeError("model not found")))
+      f"ollama pull {config.MODEL}" in llm._llm_error_text(RuntimeError("model not found")))
 check("anything else is still reported",
-      "ValueError" in main._llm_error_text(ValueError("boom")))
+      "ValueError" in llm._llm_error_text(ValueError("boom")))
 
 
 class _Boom:
@@ -207,9 +207,9 @@ class _Boom:
 
 
 try:
-    main._chat(_Boom(), [{"role": "user", "content": "x"}])
+    llm._chat(_Boom(), [{"role": "user", "content": "x"}])
     check("_chat converts transport failures", False, "no exception raised")
-except main.LLMUnavailable as e:
+except llm.LLMUnavailable as e:
     check("_chat converts transport failures", "ollama serve" in str(e), str(e))
 except Exception as e:  # noqa: BLE001
     check("_chat converts transport failures", False, f"raised {type(e).__name__}")
