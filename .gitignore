@@ -1,0 +1,17 @@
+# deps
+node_modules/
+frontend/node_modules/
+
+# python
+backend/.venv/
+__pycache__/
+*.pyc
+
+# local data & secrets
+backend/scans.db
+backend/.jwt_secret
+backend/eval/last_run.json
+
+# build output
+frontend/dist/
+.DS_Store
