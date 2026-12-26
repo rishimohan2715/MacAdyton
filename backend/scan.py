@@ -97,12 +97,35 @@ _SIGNAL_RULES = [
     ),
     (
         "quarantine_removal", "high", "strips the macOS quarantine flag so Gatekeeper never checks the file",
-        r"\bxattr\b[^\n]{0,40}com\.apple\.quarantine|\bxattr\s+-\w*c\w*r\w*\b",
+        # Explicit delete of the quarantine attribute, or the -cr clear-recursive
+        # idiom used in Gatekeeper-bypass instructions. A bare "xattr" near the
+        # string "com.apple.quarantine" also matches a program's own debug/log
+        # strings for handling quarantine (e.g. Safari logging its own
+        # downloads), so that loose proximity match is deliberately not used.
+        r"\bxattr\s+-\w*d\w*\s+com\.apple\.quarantine\b|\bxattr\s+-\w*c\w*r\w*\b",
     ),
     (
         "keychain_theft", "high", "reads the keychain or browser credential stores",
         r"\bsecurity\s+(?:find-generic-password|find-internet-password|dump-keychain)\b"
         r"|Chrome/Default/Login Data|login\.keychain(?:-db)?",
+    ),
+    (
+        # Deliberately not "high" on its own: legitimate tools (key-generation
+        # helpers, profile-info scripts, backup utilities) mention these paths
+        # all the time without ever reading their contents. This only becomes
+        # a strong signal in combination with a network-send primitive, below.
+        "credential_file_mention", "medium", "mentions an SSH private key or cloud/credential config file",
+        r"\.ssh/id_(?:rsa|dsa|ecdsa|ed25519)\b"
+        r"|\.aws/credentials\b|\.aws/config\b"
+        r"|\.netrc\b|\.pgpass\b"
+        r"|\.docker/config\.json\b|\.git-credentials\b|\.kube/config\b",
+    ),
+    (
+        "network_send_primitive", "medium", "sends data out over the network",
+        r"requests\.(?:post|put)\s*\([^)]*\bdata\s*="
+        r"|urllib\.request\.urlopen\s*\([^)]*\bdata\s*="
+        r"|\b(?:curl|wget)\b[^\n]{0,200}(?:-d\b|--data(?:-binary|-raw)?\b|-X\s*POST\b)"
+        r"|socket\.\w*socket\s*\([^)]*\)[^\n]{0,80}\.(?:connect|send)\s*\(",
     ),
     (
         "fake_password_prompt", "high", "scripted password dialog (phishing pattern)",
@@ -248,6 +271,17 @@ def static_triage(path: str, checks: list[dict[str, Any]]) -> dict[str, Any]:
                 severity = "high"
             signals.append({"id": sid, "severity": severity, "description": description, "evidence": evidence})
 
+    signal_ids = {s["id"] for s in signals}
+    if "credential_file_mention" in signal_ids and "network_send_primitive" in signal_ids:
+        signals.append(
+            {
+                "id": "credential_exfiltration_pattern",
+                "severity": "high",
+                "description": "reads credential or key material and also sends data over the network",
+                "evidence": [],
+            }
+        )
+
     if entropy >= 7.3 and is_code:
         signals.append(
             {
@@ -325,9 +359,19 @@ def triage_to_text(triage: dict[str, Any]) -> str:
         f"Size: {triage['size']} bytes; byte entropy: {triage['entropy']}",
         sig_line,
     ]
-    if triage["signals"]:
+    signal_ids = {s["id"] for s in triage["signals"]}
+    # credential_file_mention is corroboration, not independent evidence: a 7B
+    # model reliably over-weighs the bare phrase "SSH private key" regardless
+    # of instructions to treat it as weak. It is only shown once it has
+    # actually corroborated something (the escalated high-severity signal).
+    hide_ids = set()
+    if "credential_file_mention" in signal_ids and "credential_exfiltration_pattern" not in signal_ids:
+        hide_ids.add("credential_file_mention")
+
+    shown = [s for s in triage["signals"] if s["id"] not in hide_ids]
+    if shown:
         lines.append("Static signals:")
-        for s in triage["signals"]:
+        for s in shown:
             lines.append(f"- [{s['severity'].upper()}] {s['id']}: {s['description']}")
             for ev in s["evidence"]:
                 lines.append(f"    {ev}")
@@ -470,7 +514,12 @@ Rules of thumb: a verified Apple or notarized Developer ID signature with no sig
 evidence of benign. HIGH signals are strong evidence of malicious behaviour unless the file is \
 clearly a legitimate installer or developer tool. An unsigned file with no signals is usually \
 benign (most files are). Do not call something suspicious merely because it is unsigned or \
-unfamiliar.
+unfamiliar. A single MEDIUM signal that only means the file *mentions* a path (an SSH key, a \
+cloud credential file, a config file) is weak evidence on its own: key-generation helpers, \
+profile/setup scripts, and backup tools reference those paths all the time without reading or \
+sending their contents anywhere. Only treat it as meaningful when it appears alongside another \
+signal (a HIGH signal, or a second MEDIUM signal such as a network-send primitive) that shows \
+the file actually does something with what it mentions.
 
 Respond with ONLY a JSON object:
 {"verdict": "benign|suspicious|malicious", "confidence": 0-100, "summary": "one or two \
